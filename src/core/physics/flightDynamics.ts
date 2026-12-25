@@ -75,7 +75,7 @@ export function stepAircraftDynamics(
   dt: number,
   substeps: number = 4
 ): SimulationStepResult {
-  if (!state.isAirborne || state.isLanded) {
+  if (!state.isAirborne || state.isLanded || dt <= 0 || !Number.isFinite(dt)) {
     return {
       state,
       liftToDrag: state.lastLiftToDrag,
@@ -83,7 +83,8 @@ export function stepAircraftDynamics(
     };
   }
 
-  const subDt = dt / substeps;
+  const safeSubsteps = Math.max(1, Math.floor(substeps));
+  const subDt = dt / safeSubsteps;
   const mass = Math.max(0.001, massProps.mass);
   const invI = invert3x3(massProps.inertiaTensor);
 
@@ -103,7 +104,7 @@ export function stepAircraftDynamics(
   const startX = px;
   const startZ = pz;
 
-  for (let s = 0; s < substeps; s++) {
+  for (let s = 0; s < safeSubsteps; s++) {
     // 1. Aerodynamic computation
     const aero = computeDiscreteFacetAerodynamics(
       facets,
@@ -216,6 +217,22 @@ export function stepAircraftDynamics(
       isLanded = true;
       break;
     }
+  }
+
+  // Numerical NaN safety guard
+  const valuesFinite =
+    Number.isFinite(px) && Number.isFinite(py) && Number.isFinite(pz) &&
+    Number.isFinite(vx) && Number.isFinite(vy) && Number.isFinite(vz) &&
+    Number.isFinite(qx) && Number.isFinite(qy) && Number.isFinite(qz) && Number.isFinite(qw) &&
+    Number.isFinite(wx) && Number.isFinite(wy) && Number.isFinite(wz) &&
+    Number.isFinite(lastL_D) && Number.isFinite(lastG);
+
+  if (!valuesFinite) {
+    return {
+      state,
+      liftToDrag: Number.isFinite(state.lastLiftToDrag) ? state.lastLiftToDrag : 0,
+      instantGForce: 1.0,
+    };
   }
 
   // Update telemetry metrics

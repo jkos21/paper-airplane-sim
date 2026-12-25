@@ -10,10 +10,10 @@ export interface ArenaBounds {
 export const GYM_ARENA_BOUNDS: ArenaBounds = {
   floorY: 0.0,
   ceilingY: 12.0,
-  minX: -12.5,
-  maxX: 12.5,
-  minZ: -38.0, // Far baseline
-  maxZ: 5.0,   // Throw baseline behind start line
+  minX: -12.15, // Inner face of left wall (-12.5 + 0.25 thickness + margin)
+  maxX: 12.15,  // Inner face of right wall (12.5 - 0.25 thickness - margin)
+  minZ: -35.65, // Inner face of far wall (-36 + 0.25 thickness + margin)
+  maxZ: 5.65,   // Inner face of near wall (+6 - 0.25 thickness - margin)
 };
 
 export interface CollisionResult {
@@ -64,10 +64,11 @@ export function resolveArenaCollision(
       vz *= ratio;
     }
 
-    // Angular rotational dampening on contact
-    wx *= 0.7;
-    wy *= 0.7;
-    wz *= 0.7;
+    // Frame-rate independent angular rotational damping on floor contact
+    const angDamp = Math.pow(0.02, Math.max(0, dt));
+    wx *= angDamp;
+    wy *= angDamp;
+    wz *= angDamp;
 
     // Settle / rest condition: low kinetic energy
     if (Math.hypot(vx, vy, vz) < 0.08) {

@@ -8,7 +8,7 @@ import {
   Activity,
   Compass,
 } from 'lucide-react';
-import { useAirplaneStore, AppMode } from '../../state/useAirplaneStore';
+import { useAirplaneStore } from '../../state/useAirplaneStore';
 
 export const NavigationHeader: React.FC = () => {
   const {
@@ -20,7 +20,6 @@ export const NavigationHeader: React.FC = () => {
     massProps,
   } = useAirplaneStore();
 
-  const isStable = massProps.stabilityClass === 'Stable';
   const badgeClass =
     massProps.stabilityClass === 'Stable'
       ? 'stable'

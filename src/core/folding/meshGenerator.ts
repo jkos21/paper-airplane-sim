@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Facet3D, FoldedAirplaneGeometry } from './foldTypes';
+import { FoldedAirplaneGeometry } from './foldTypes';
 import { PaperSpec } from '../paper/paperTypes';
 
 export interface GeneratedMeshBundle {
@@ -17,7 +17,6 @@ export function buildAirplaneMesh(
   paper: PaperSpec
 ): GeneratedMeshBundle {
   const facets = airplaneGeom.facets;
-  const numFacets = facets.length;
 
   // We generate two triangles per facet (front face and back face with inverted normals)
   // to achieve clean double-sided lighting and shadow reception

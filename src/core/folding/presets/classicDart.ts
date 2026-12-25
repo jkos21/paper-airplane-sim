@@ -223,16 +223,16 @@ export const classicDartPreset: PlanePreset = {
     addFacet(keelNose, wingRootTailLeft, wingRootLeft, 'fuselage', 4, 'fuse-l1');
     addFacet(keelNose, keelTail, wingRootTailLeft, 'fuselage', 4, 'fuse-l2');
 
-    // 3. Main Port (Left) Wing - forward section
-    addFacet(noseTip, wingTipLeft, hingeLeftOuter, 'wing-left', 2, 'wing-l1');
+    // 3. Main Port (Left) Wing - forward section (CCW viewed from +Y => ny > 0)
+    addFacet(noseTip, hingeLeftOuter, wingTipLeft, 'wing-left', 2, 'wing-l1');
     addFacet(noseTip, hingeLeftOuter, hingeLeftInner, 'wing-left', 2, 'wing-l2');
-    addFacet(noseTip, hingeLeftInner, wingRootLeft, 'wing-left', 2, 'wing-l3');
+    addFacet(noseTip, wingRootLeft, hingeLeftInner, 'wing-left', 2, 'wing-l3');
     addFacet(wingRootLeft, hingeLeftInner, wingRootTailLeft, 'wing-left', 2, 'wing-l4');
 
-    // 4. Main Starboard (Right) Wing - forward section
-    addFacet(noseTip, hingeRightOuter, wingTipRight, 'wing-right', 2, 'wing-r1');
+    // 4. Main Starboard (Right) Wing - forward section (CCW viewed from +Y => ny > 0)
+    addFacet(noseTip, wingTipRight, hingeRightOuter, 'wing-right', 2, 'wing-r1');
     addFacet(noseTip, hingeRightInner, hingeRightOuter, 'wing-right', 2, 'wing-r2');
-    addFacet(noseTip, wingRootRight, hingeRightInner, 'wing-right', 2, 'wing-r3');
+    addFacet(noseTip, hingeRightInner, wingRootRight, 'wing-right', 2, 'wing-r3');
     addFacet(wingRootRight, wingRootTailRight, hingeRightInner, 'wing-right', 2, 'wing-r4');
 
     // 5. Port Elevon Trim Flap

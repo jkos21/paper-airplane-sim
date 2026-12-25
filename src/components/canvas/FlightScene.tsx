@@ -9,6 +9,31 @@ import { buildTrajectoryRibbon } from './TrajectoryRibbon';
 import { stepAircraftDynamics } from '../../core/physics/flightDynamics';
 import { updateCameraRig } from './CameraRig';
 
+function disposeObjectTree(root: THREE.Object3D) {
+  const seenMaterials = new Set<THREE.Material>();
+  const seenTextures = new Set<THREE.Texture>();
+
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry && typeof mesh.geometry.dispose === 'function') {
+      mesh.geometry.dispose();
+    }
+    const mat = mesh.material;
+    if (!mat) return;
+    const mats = Array.isArray(mat) ? mat : [mat];
+    for (const m of mats) {
+      if (seenMaterials.has(m)) continue;
+      seenMaterials.add(m);
+      const std = m as THREE.MeshStandardMaterial;
+      if (std.map && !seenTextures.has(std.map)) {
+        seenTextures.add(std.map);
+        std.map.dispose();
+      }
+      m.dispose();
+    }
+  });
+}
+
 export const FlightScene: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -48,9 +73,6 @@ export const FlightScene: React.FC = () => {
     distance: 0.45,
   });
 
-  const isDraggingRef = useRef(false);
-  const prevMouseRef = useRef({ x: 0, y: 0 });
-
   // Store scene controllers for React prop updates
   const sceneControllersRef = useRef<{
     airplane: ReturnType<typeof buildAirplaneObject>;
@@ -67,16 +89,13 @@ export const FlightScene: React.FC = () => {
     scene.background = new THREE.Color(0x0f172a);
     scene.fog = new THREE.FogExp2(0x0f172a, 0.022);
 
-    const camera = new THREE.PerspectiveCamera(
-      55,
-      container.clientWidth / container.clientHeight,
-      0.01,
-      120
-    );
+    const initW = Math.max(1, container.clientWidth);
+    const initH = Math.max(1, container.clientHeight);
+    const camera = new THREE.PerspectiveCamera(55, initW / initH, 0.01, 120);
     camera.position.set(0, 0.4, 0.6);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setSize(initW, initH);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -153,27 +172,55 @@ export const FlightScene: React.FC = () => {
     cgGizmoCtrl.update(massProps, visualToggles.showCG, visualToggles.showNeutralPoint);
     trajectoryCtrl.update(trajectory, visualToggles.showRibbon);
 
-    // Mouse Interaction for Studio Orbit & Camera View
-    const onMouseDown = (e: MouseEvent) => {
-      isDraggingRef.current = true;
-      prevMouseRef.current = { x: e.clientX, y: e.clientY };
+    // Unified Pointer Events for mouse orbit, touch drag, and 2-finger pinch-zoom
+    const activePointers = new Map<number, { x: number; y: number }>();
+    let lastPinchDist: number | null = null;
+
+    const getPinchDistance = (): number | null => {
+      if (activePointers.size < 2) return null;
+      const pts = Array.from(activePointers.values());
+      return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
     };
 
-    const onMouseMove = (e: MouseEvent) => {
-      if (!isDraggingRef.current) return;
-      const dx = e.clientX - prevMouseRef.current.x;
-      const dy = e.clientY - prevMouseRef.current.y;
-      prevMouseRef.current = { x: e.clientX, y: e.clientY };
-
-      orbitRef.current.yaw -= dx * 0.008;
-      orbitRef.current.pitch = Math.max(
-        -Math.PI / 3,
-        Math.min(Math.PI / 2.5, orbitRef.current.pitch + dy * 0.008)
-      );
+    const onPointerDown = (e: PointerEvent) => {
+      container.setPointerCapture?.(e.pointerId);
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointers.size === 2) {
+        lastPinchDist = getPinchDistance();
+      }
     };
 
-    const onMouseUp = () => {
-      isDraggingRef.current = false;
+    const onPointerMove = (e: PointerEvent) => {
+      const prev = activePointers.get(e.pointerId);
+      if (!prev) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 1) {
+        const dx = e.clientX - prev.x;
+        const dy = e.clientY - prev.y;
+        orbitRef.current.yaw -= dx * 0.008;
+        orbitRef.current.pitch = Math.max(
+          -Math.PI / 3,
+          Math.min(Math.PI / 2.5, orbitRef.current.pitch + dy * 0.008)
+        );
+      } else if (activePointers.size >= 2) {
+        const dist = getPinchDistance();
+        if (dist !== null && lastPinchDist !== null) {
+          const delta = (lastPinchDist - dist) * 0.005;
+          orbitRef.current.distance = Math.max(0.15, Math.min(6.0, orbitRef.current.distance + delta));
+        }
+        lastPinchDist = dist;
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) {
+        lastPinchDist = null;
+      }
+      if (container.hasPointerCapture?.(e.pointerId)) {
+        container.releasePointerCapture(e.pointerId);
+      }
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -182,20 +229,24 @@ export const FlightScene: React.FC = () => {
       orbitRef.current.distance = Math.max(0.15, Math.min(6.0, orbitRef.current.distance + zoomDelta));
     };
 
-    container.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
+    container.addEventListener('pointerdown', onPointerDown);
+    container.addEventListener('pointermove', onPointerMove);
+    container.addEventListener('pointerup', onPointerUp);
+    container.addEventListener('pointercancel', onPointerUp);
     container.addEventListener('wheel', onWheel, { passive: false });
 
-    const onResize = () => {
-      if (!container) return;
+    const handleResize = () => {
       const w = container.clientWidth;
       const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
-    window.addEventListener('resize', onResize);
+
+    const resizeObserver = new ResizeObserver(handleResize);
+    resizeObserver.observe(container);
+    window.addEventListener('resize', handleResize);
 
     // Main Animation & Physics Loop
     let lastTime = performance.now();
@@ -205,7 +256,7 @@ export const FlightScene: React.FC = () => {
     const animate = (currentTime: number) => {
       animFrameId = requestAnimationFrame(animate);
 
-      const dt = Math.min(0.05, (currentTime - lastTime) / 1000.0);
+      const dt = Math.min(0.05, Math.max(0.001, (currentTime - lastTime) / 1000.0));
       lastTime = currentTime;
 
       const isStudio = modeRef.current === 'studio';
@@ -275,11 +326,19 @@ export const FlightScene: React.FC = () => {
 
     return () => {
       cancelAnimationFrame(animFrameId);
-      container.removeEventListener('mousedown', onMouseDown);
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
+      resizeObserver.disconnect();
+      container.removeEventListener('pointerdown', onPointerDown);
+      container.removeEventListener('pointermove', onPointerMove);
+      container.removeEventListener('pointerup', onPointerUp);
+      container.removeEventListener('pointercancel', onPointerUp);
       container.removeEventListener('wheel', onWheel);
-      window.removeEventListener('resize', onResize);
+      window.removeEventListener('resize', handleResize);
+      airplaneCtrl.dispose();
+      cgGizmoCtrl.dispose();
+      trajectoryCtrl.dispose();
+      disposeObjectTree(arena);
+      disposeObjectTree(pedestalGroup);
+      sceneControllersRef.current = null;
       renderer.dispose();
       if (container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
@@ -311,6 +370,7 @@ export const FlightScene: React.FC = () => {
         top: 0,
         left: 0,
         overflow: 'hidden',
+        touchAction: 'none',
         cursor: mode === 'studio' || cameraMode === 'orbit' ? 'grab' : 'default',
       }}
     />

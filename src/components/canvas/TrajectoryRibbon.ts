@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { TrajectoryPoint } from '../../state/useAirplaneStore';
 
+const MAX_TRAJECTORY_POINTS = 605;
+
 export function speedToColor(speed: number): THREE.Color {
   const s = Math.max(0, Math.min(15, speed));
   if (s < 4.0) {
@@ -21,43 +23,63 @@ export function speedToColor(speed: number): THREE.Color {
 export interface TrajectoryRibbonController {
   line: THREE.Line;
   update: (points: TrajectoryPoint[], visible: boolean) => void;
+  dispose: () => void;
 }
 
 export function buildTrajectoryRibbon(): TrajectoryRibbonController {
+  const positions = new Float32Array(MAX_TRAJECTORY_POINTS * 3);
+  const colors = new Float32Array(MAX_TRAJECTORY_POINTS * 3);
   const geom = new THREE.BufferGeometry();
+  const posAttr = new THREE.BufferAttribute(positions, 3);
+  const colAttr = new THREE.BufferAttribute(colors, 3);
+  posAttr.setUsage(THREE.DynamicDrawUsage);
+  colAttr.setUsage(THREE.DynamicDrawUsage);
+  geom.setAttribute('position', posAttr);
+  geom.setAttribute('color', colAttr);
+  geom.setDrawRange(0, 0);
+
   const mat = new THREE.LineBasicMaterial({
     vertexColors: true,
-    linewidth: 3,
     transparent: true,
     opacity: 0.85,
   });
   const line = new THREE.Line(geom, mat);
   line.name = 'trajectory-ribbon';
+  line.frustumCulled = false;
 
   const update = (points: TrajectoryPoint[], visible: boolean) => {
     if (!visible || points.length < 2) {
       line.visible = false;
+      geom.setDrawRange(0, 0);
       return;
     }
     line.visible = true;
 
-    const positions: number[] = [];
-    const colors: number[] = [];
+    const count = Math.min(points.length, MAX_TRAJECTORY_POINTS);
+    const startIdx = points.length - count;
 
-    for (let i = 0; i < points.length; i++) {
-      const p = points[i];
-      positions.push(p.position[0], p.position[1], p.position[2]);
+    for (let i = 0; i < count; i++) {
+      const p = points[startIdx + i];
+      const base = i * 3;
+      positions[base] = p.position[0];
+      positions[base + 1] = p.position[1];
+      positions[base + 2] = p.position[2];
+
       const c = speedToColor(p.speed);
-      colors.push(c.r, c.g, c.b);
+      colors[base] = c.r;
+      colors[base + 1] = c.g;
+      colors[base + 2] = c.b;
     }
 
-    const newGeom = new THREE.BufferGeometry();
-    newGeom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    newGeom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-
-    line.geometry.dispose();
-    line.geometry = newGeom;
+    posAttr.needsUpdate = true;
+    colAttr.needsUpdate = true;
+    geom.setDrawRange(0, count);
   };
 
-  return { line, update };
+  const dispose = () => {
+    geom.dispose();
+    mat.dispose();
+  };
+
+  return { line, update, dispose };
 }

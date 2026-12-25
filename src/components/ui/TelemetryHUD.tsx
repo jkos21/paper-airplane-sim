@@ -1,14 +1,11 @@
 import React from 'react';
 import {
-  Compass,
   Eye,
   Camera,
   Rotate3d,
   Navigation,
   Gauge,
-  ArrowUpRight,
   Timer,
-  Ruler,
 } from 'lucide-react';
 import { useAirplaneStore, CameraMode } from '../../state/useAirplaneStore';
 
