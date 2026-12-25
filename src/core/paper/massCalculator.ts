@@ -89,15 +89,14 @@ export function calculateMassAndAerodynamics(
     cySum += facetMass * facet.centroid[1];
     czSum += facetMass * facet.centroid[2];
 
-    // Weight lifting facets by horizontal projection (|ny|)
-    // The aerodynamic center of a triangular facet at low Re is near 25% of the local chord
-    // or its area-weighted centroid with forward quarter-chord offset
+    // Weight lifting facets by n_y^2 to match discrete-facet dL/dalpha in aerodynamics.ts
+    // so vertical keel facets do not pull the aerodynamic center forward
     const horizFactor = Math.abs(facet.normal[1]);
-    const weight = facet.area * (horizFactor + 0.15); // include small body lift
+    const weight = facet.area * (horizFactor * horizFactor + 0.03);
     totalWingArea += facet.area;
 
-    // Aerodynamic center of flat plate facet is slightly forward of centroid (~25% to 35% local chord)
-    const facetQuarterZ = facet.centroid[2] - 0.1 * chordSpan;
+    // Subtle flat-plate quarter-chord lead relative to facet centroid
+    const facetQuarterZ = facet.centroid[2] - 0.022 * chordSpan;
     npWeightSum += weight;
     npXSum += weight * facet.centroid[0];
     npYSum += weight * facet.centroid[1];

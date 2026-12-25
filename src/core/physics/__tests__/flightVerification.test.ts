@@ -117,6 +117,21 @@ describe('Paper Airplane Simulator Architecture Verification', () => {
       expect(reversed.neutralPoint[2]).toBeCloseTo(forward.neutralPoint[2], 10);
       expect(reversed.staticMargin).toBeCloseTo(forward.staticMargin, 10);
     });
+
+    it('classifies all 5 folded iconic presets as Stable and an unfolded flat sheet as Unstable', () => {
+      const iconicIds = ['classicDart', 'basicGlider', 'nakamuraLock', 'suzanne', 'concordeJet'];
+      for (const id of iconicIds) {
+        const preset = ALL_PRESETS[id];
+        const geom = preset.generateGeometry(preset.defaultPaper, preset.defaultParams, 1.0);
+        const props = calculateMassAndAerodynamics(preset.defaultPaper, geom.facets);
+        expect(props.stabilityClass, `${id} (margin=${props.staticMargin.toFixed(4)}m)`).toBe('Stable');
+      }
+
+      const flatRaw = ALL_PRESETS.flatSheet.generateGeometry(DEFAULT_PAPER, ALL_PRESETS.flatSheet.defaultParams, 0);
+      const flat = blendFromFlatSheet(flatRaw, DEFAULT_PAPER, 0);
+      const flatProps = calculateMassAndAerodynamics(DEFAULT_PAPER, flat.facets);
+      expect(flatProps.stabilityClass).toBe('Unstable');
+    });
   });
 
   // TEST 3: Symmetrical Flight & Body-Frame Torque / Launch Alignment
