@@ -1,216 +1,370 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { X, Plus, Trash2, Scissors } from 'lucide-react';
+import { X, Trash2, Scissors } from 'lucide-react';
 import { useAirplaneStore } from '../../state/useAirplaneStore';
-import { CreaseLine } from '../../core/folding/foldTypes';
+import { FoldStep } from '../../core/folding/foldTypes';
 
 interface CreaseEditor2DProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+type FlapChoice = 'auto' | FoldStep['movingSide'];
+
 export const CreaseEditor2D: React.FC<CreaseEditor2DProps> = ({ isOpen, onClose }) => {
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const pressedOutsideRef = useRef(false);
+
   const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
-  const [currentMouse, setCurrentMouse] = useState<{ x: number; y: number } | null>(null);
+  const [currentPoint, setCurrentPoint] = useState<{ x: number; y: number } | null>(null);
+  const [isValley, setIsValley] = useState(true);
+  const [foldAngle, setFoldAngle] = useState(60);
+  const [movingSide, setMovingSide] = useState<FlapChoice>('auto');
+  const [mirrorSymmetry, setMirrorSymmetry] = useState(true);
 
   const {
     paper,
     activePreset,
-    customCreases,
-    addCustomCrease,
+    customFoldSteps,
+    addCustomFoldStep,
+    removeCustomFoldStep,
     clearCustomCreases,
   } = useAirplaneStore();
 
+  // Compute canvas pixel size matching paper aspect ratio
+  const aspect = paper.height > 0 ? paper.width / paper.height : 0.77;
+  const canvasH = 420;
+  const canvasW = Math.max(220, Math.min(440, Math.round(canvasH * aspect)));
+  const pad = 20;
+
+  // Open/close native modal <dialog>
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (isOpen && !dialog.open) {
+      dialog.showModal();
+    } else if (!isOpen && dialog.open) {
+      dialog.close();
+    }
+  }, [isOpen]);
+
+  // Draw crease pattern sheet
   useEffect(() => {
     if (!isOpen) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
-
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     const W = canvas.width;
     const H = canvas.height;
+    const sheetW = W - pad * 2;
+    const sheetH = H - pad * 2;
 
-    // Clear
     ctx.clearRect(0, 0, W, H);
 
-    // Draw Paper Sheet
+    // Paper sheet
     ctx.fillStyle = '#f8fafc';
     ctx.strokeStyle = '#94a3b8';
     ctx.lineWidth = 2;
-    ctx.fillRect(20, 20, W - 40, H - 40);
-    ctx.strokeRect(20, 20, W - 40, H - 40);
+    ctx.fillRect(pad, pad, sheetW, sheetH);
+    ctx.strokeRect(pad, pad, sheetW, sheetH);
 
     // Center guide line
     ctx.beginPath();
     ctx.setLineDash([4, 4]);
     ctx.strokeStyle = '#cbd5e1';
-    ctx.moveTo(W / 2, 20);
-    ctx.lineTo(W / 2, H - 20);
+    ctx.moveTo(W / 2, pad);
+    ctx.lineTo(W / 2, H - pad);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Draw Preset Crease Lines
-    const steps = activePreset.foldSteps;
+    // Preset crease lines
     ctx.lineWidth = 2;
-    for (const step of steps) {
+    for (const step of activePreset.foldSteps) {
       const c = step.crease;
-      const x1 = 20 + c.x1 * (W - 40);
-      const y1 = 20 + c.y1 * (H - 40);
-      const x2 = 20 + c.x2 * (W - 40);
-      const y2 = 20 + c.y2 * (H - 40);
-
       ctx.beginPath();
-      ctx.strokeStyle = step.isValley ? '#3b82f6' : '#ef4444'; // Blue valley, red mountain
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
+      ctx.strokeStyle = step.isValley ? '#3b82f6' : '#ef4444';
+      ctx.setLineDash(step.isValley ? [6, 4] : [8, 3, 2, 3]);
+      ctx.moveTo(pad + c.x1 * sheetW, pad + c.y1 * sheetH);
+      ctx.lineTo(pad + c.x2 * sheetW, pad + c.y2 * sheetH);
       ctx.stroke();
     }
+    ctx.setLineDash([]);
 
-    // Draw Custom User Creases
-    for (const c of customCreases) {
-      const x1 = 20 + c.x1 * (W - 40);
-      const y1 = 20 + c.y1 * (H - 40);
-      const x2 = 20 + c.x2 * (W - 40);
-      const y2 = 20 + c.y2 * (H - 40);
-
+    // Custom fold steps
+    for (const step of customFoldSteps) {
+      const c = step.crease;
       ctx.beginPath();
-      ctx.strokeStyle = '#10b981'; // Green for custom
+      ctx.strokeStyle = step.isValley ? '#10b981' : '#f97316';
       ctx.lineWidth = 3;
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
+      ctx.moveTo(pad + c.x1 * sheetW, pad + c.y1 * sheetH);
+      ctx.lineTo(pad + c.x2 * sheetW, pad + c.y2 * sheetH);
       ctx.stroke();
     }
 
-    // Draw In-progress line
-    if (startPoint && currentMouse) {
-      const x1 = 20 + startPoint.x * (W - 40);
-      const y1 = 20 + startPoint.y * (H - 40);
-      const x2 = 20 + currentMouse.x * (W - 40);
-      const y2 = 20 + currentMouse.y * (H - 40);
-
-      ctx.beginPath();
-      ctx.setLineDash([6, 6]);
-      ctx.strokeStyle = '#f59e0b'; // Amber drafting line
-      ctx.lineWidth = 2.5;
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
+    // Active drag preview (+ mirrored preview when symmetry enabled)
+    if (startPoint && currentPoint) {
+      const drawPreview = (s: { x: number; y: number }, e: { x: number; y: number }) => {
+        ctx.beginPath();
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = isValley ? '#0ea5e9' : '#f59e0b';
+        ctx.lineWidth = 2.5;
+        ctx.moveTo(pad + s.x * sheetW, pad + s.y * sheetH);
+        ctx.lineTo(pad + e.x * sheetW, pad + e.y * sheetH);
+        ctx.stroke();
+      };
+      drawPreview(startPoint, currentPoint);
+      if (mirrorSymmetry) {
+        drawPreview(
+          { x: 1 - startPoint.x, y: startPoint.y },
+          { x: 1 - currentPoint.x, y: currentPoint.y }
+        );
+      }
       ctx.setLineDash([]);
     }
-  }, [isOpen, paper, activePreset, customCreases, startPoint, currentMouse]);
+  }, [isOpen, paper, activePreset, customFoldSteps, startPoint, currentPoint, isValley, mirrorSymmetry, canvasW, canvasH]);
 
-  if (!isOpen) return null;
-
-  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const toNormalized = (e: React.PointerEvent<HTMLCanvasElement>): { x: number; y: number } | null => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const px = e.clientX - rect.left - 20;
-    const py = e.clientY - rect.top - 20;
-    const nx = Math.max(0, Math.min(1, px / (canvas.width - 40)));
-    const ny = Math.max(0, Math.min(1, py / (canvas.height - 40)));
-
-    setStartPoint({ x: nx, y: ny });
-    setCurrentMouse({ x: nx, y: ny });
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const cx = (e.clientX - rect.left) * scaleX;
+    const cy = (e.clientY - rect.top) * scaleY;
+    const nx = Math.max(0, Math.min(1, (cx - pad) / (canvas.width - pad * 2)));
+    const ny = Math.max(0, Math.min(1, (cy - pad) / (canvas.height - pad * 2)));
+    return { x: nx, y: ny };
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const resolveFlapSide = (x1: number, x2: number, y1: number, y2: number): FoldStep['movingSide'] => {
+    if (movingSide !== 'auto') return movingSide;
+    const dx = Math.abs(x2 - x1);
+    const dy = Math.abs(y2 - y1);
+    if (dy >= dx) {
+      return (x1 + x2) * 0.5 < 0.5 ? 'left' : 'right';
+    }
+    return (y1 + y2) * 0.5 < 0.5 ? 'top' : 'bottom';
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const pt = toNormalized(e);
+    if (!pt) return;
+    setStartPoint(pt);
+    setCurrentPoint(pt);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!startPoint) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const px = e.clientX - rect.left - 20;
-    const py = e.clientY - rect.top - 20;
-    const nx = Math.max(0, Math.min(1, px / (canvas.width - 40)));
-    const ny = Math.max(0, Math.min(1, py / (canvas.height - 40)));
-
-    setCurrentMouse({ x: nx, y: ny });
+    const pt = toNormalized(e);
+    if (pt) setCurrentPoint(pt);
   };
 
-  const handleMouseUp = () => {
-    if (startPoint && currentMouse) {
-      const dist = Math.hypot(currentMouse.x - startPoint.x, currentMouse.y - startPoint.y);
+  const commitCrease = () => {
+    if (startPoint && currentPoint) {
+      const dist = Math.hypot(currentPoint.x - startPoint.x, currentPoint.y - startPoint.y);
       if (dist > 0.05) {
-        addCustomCrease({
-          id: `custom-${Date.now()}`,
-          x1: startPoint.x,
-          y1: startPoint.y,
-          x2: currentMouse.x,
-          y2: currentMouse.y,
+        const baseId = `custom-${Date.now()}`;
+        const side = resolveFlapSide(startPoint.x, currentPoint.x, startPoint.y, currentPoint.y);
+        addCustomFoldStep({
+          id: baseId,
+          name: `${isValley ? 'Valley' : 'Mountain'} ${foldAngle}° (${side})`,
+          crease: {
+            id: baseId,
+            x1: startPoint.x,
+            y1: startPoint.y,
+            x2: currentPoint.x,
+            y2: currentPoint.y,
+          },
+          angle: foldAngle,
+          isValley,
+          movingSide: side,
         });
+
+        const avgX = (startPoint.x + currentPoint.x) * 0.5;
+        if (mirrorSymmetry && Math.abs(avgX - 0.5) > 0.04) {
+          const mirrorId = `${baseId}-m`;
+          const mx1 = 1 - startPoint.x;
+          const mx2 = 1 - currentPoint.x;
+          const mirrorSide: FoldStep['movingSide'] =
+            side === 'left' ? 'right' : side === 'right' ? 'left' : side;
+          addCustomFoldStep({
+            id: mirrorId,
+            name: `${isValley ? 'Valley' : 'Mountain'} ${foldAngle}° (${mirrorSide})`,
+            crease: {
+              id: mirrorId,
+              x1: mx1,
+              y1: startPoint.y,
+              x2: mx2,
+              y2: currentPoint.y,
+            },
+            angle: foldAngle,
+            isValley,
+            movingSide: mirrorSide,
+          });
+        }
       }
     }
     setStartPoint(null);
-    setCurrentMouse(null);
+    setCurrentPoint(null);
+  };
+
+  const isOutsideDialog = (e: React.PointerEvent<HTMLDialogElement>, dialog: HTMLDialogElement) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.65)',
-        backdropFilter: 'blur(8px)',
-        zIndex: 100,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="crease-editor-title"
+      className="glass-panel crease-dialog"
+      onClose={() => {
+        if (isOpen) onClose();
+      }}
+      onPointerDown={(e) => {
+        const dialog = dialogRef.current;
+        pressedOutsideRef.current = dialog ? isOutsideDialog(e, dialog) : false;
+      }}
+      onPointerUp={(e) => {
+        const dialog = dialogRef.current;
+        if (pressedOutsideRef.current && dialog && isOutsideDialog(e, dialog)) {
+          dialog.close();
+        }
+        pressedOutsideRef.current = false;
       }}
     >
-      <div
-        className="glass-panel"
-        style={{
-          width: '520px',
-          maxWidth: '90vw',
-          padding: '20px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '14px',
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Scissors size={18} color="#38bdf8" />
-            <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#fff' }}>2D Crease Pattern Editor</h3>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <Scissors size={18} color="#38bdf8" aria-hidden="true" />
+          <h1 id="crease-editor-title" style={{ fontSize: '15px', fontWeight: 700, color: '#fff' }}>
+            2D Crease Pattern Editor
+          </h1>
+        </div>
+        <button
+          type="button"
+          className="action-btn"
+          onClick={() => dialogRef.current?.close()}
+          aria-label="Close 2D Crease Pattern Editor"
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+
+      <p style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.45 }}>
+        Drag across the sheet ({Math.round(paper.width * 1000)} × {Math.round(paper.height * 1000)} mm) to slice and fold the 3D airplane in real time. Green = custom valley, orange = custom mountain.
+      </p>
+
+      {/* Fold Options Row */}
+      <div className="crease-options-grid">
+        <div className="crease-option-item">
+          <span className="crease-option-label">Direction</span>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button
+              type="button"
+              className={`action-btn ${isValley ? 'active' : ''}`}
+              onClick={() => setIsValley(true)}
+            >
+              Valley
+            </button>
+            <button
+              type="button"
+              className={`action-btn ${!isValley ? 'active' : ''}`}
+              onClick={() => setIsValley(false)}
+            >
+              Mountain
+            </button>
           </div>
-          <button className="action-btn" onClick={onClose}>
-            <X size={14} />
-          </button>
         </div>
 
-        <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-          Click and drag across the unfolded paper sheet to define custom fold lines. Blue lines are valley folds, red lines are mountain folds, and green lines are custom creases.
-        </p>
-
-        <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <canvas
-            ref={canvasRef}
-            width={400}
-            height={520}
-            style={{
-              background: '#090d16',
-              borderRadius: '8px',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
-              cursor: 'crosshair',
-            }}
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
+        <div className="crease-option-item">
+          <div className="control-header">
+            <label htmlFor="crease-angle-slider" className="crease-option-label">Angle</label>
+            <span className="control-value">{foldAngle}°</span>
+          </div>
+          <input
+            id="crease-angle-slider"
+            type="range"
+            min="0"
+            max="180"
+            step="5"
+            value={foldAngle}
+            onChange={(e) => setFoldAngle(parseInt(e.target.value, 10))}
           />
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <button className="action-btn" onClick={clearCustomCreases}>
-            <Trash2 size={13} />
-            <span>Clear Custom Creases</span>
-          </button>
-          <button className="mode-btn active" onClick={onClose}>
-            Done & Apply
-          </button>
+        <div className="crease-option-item">
+          <label htmlFor="crease-moving-side" className="crease-option-label">Moving Flap</label>
+          <select
+            id="crease-moving-side"
+            className="crease-select"
+            value={movingSide}
+            onChange={(e) => setMovingSide(e.target.value as FlapChoice)}
+          >
+            <option value="auto">Auto Outer</option>
+            <option value="left">Left</option>
+            <option value="right">Right</option>
+            <option value="top">Top (Nose)</option>
+            <option value="bottom">Bottom (Tail)</option>
+          </select>
         </div>
+
+        <label className="crease-checkbox-label">
+          <input
+            type="checkbox"
+            checked={mirrorSymmetry}
+            onChange={(e) => setMirrorSymmetry(e.target.checked)}
+          />
+          <span>Mirror L/R</span>
+        </label>
       </div>
-    </div>
+
+      <div style={{ display: 'flex', justifyContent: 'center' }}>
+        <canvas
+          ref={canvasRef}
+          width={canvasW}
+          height={canvasH}
+          className="crease-canvas"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={commitCrease}
+          onPointerCancel={() => {
+            setStartPoint(null);
+            setCurrentPoint(null);
+          }}
+        />
+      </div>
+
+      {customFoldSteps.length > 0 && (
+        <ul className="crease-step-list" aria-label="Custom fold steps">
+          {customFoldSteps.map((step) => (
+            <li key={step.id} className="crease-step-item">
+              <span style={{ color: step.isValley ? '#34d399' : '#fb923c' }}>{step.name}</span>
+              <button
+                type="button"
+                className="step-btn"
+                onClick={() => removeCustomFoldStep(step.id)}
+                aria-label={`Remove fold step ${step.name}`}
+              >
+                <Trash2 size={12} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <button type="button" className="action-btn" onClick={clearCustomCreases}>
+          <Trash2 size={13} aria-hidden="true" />
+          <span>Clear All</span>
+        </button>
+        <button type="button" className="mode-btn active" onClick={() => dialogRef.current?.close()}>
+          Done &amp; Apply
+        </button>
+      </div>
+    </dialog>
   );
 };

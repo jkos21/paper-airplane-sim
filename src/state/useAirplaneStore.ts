@@ -5,8 +5,10 @@ import {
   AircraftState,
   FoldedAirplaneGeometry,
   CreaseLine,
+  FoldStep,
 } from '../core/folding/foldTypes';
-import { ALL_PRESETS, DEFAULT_PRESET, getPresetById } from '../core/folding/presets';
+import { DEFAULT_PRESET, getPresetById } from '../core/folding/presets';
+import { applyCustomFoldSteps, blendFromFlatSheet } from '../core/folding/customFoldEngine';
 import { calculateMassAndAerodynamics, MassProperties } from '../core/paper/massCalculator';
 
 export type AppMode = 'studio' | 'flight';
@@ -45,7 +47,66 @@ export interface AirplaneStoreState {
   aircraftState: AircraftState;
   trajectory: TrajectoryPoint[];
   customCreases: CreaseLine[];
+  customFoldSteps: FoldStep[];
   activeStepIndex: number;
+}
+
+function mulQuat(
+  a: [number, number, number, number],
+  b: [number, number, number, number]
+): [number, number, number, number] {
+  const [ax, ay, az, aw] = a;
+  const [bx, by, bz, bw] = b;
+  return [
+    aw * bx + ax * bw + ay * bz - az * by,
+    aw * by - ax * bz + ay * bw + az * bx,
+    aw * bz + ax * by - ay * bx + az * bw,
+    aw * bw - ax * bx - ay * by - az * bz,
+  ];
+}
+
+/**
+ * Computes initial world position, velocity vector, and body quaternion
+ * using intrinsic Euler composition q = qYaw * qPitch * qRoll so the velocity
+ * vector always aligns strictly with the aircraft forward axis (-Z).
+ */
+export function computeLaunchTransform(lp: LaunchParams): {
+  position: [number, number, number];
+  velocity: [number, number, number];
+  quaternion: [number, number, number, number];
+} {
+  const pitchRad = (lp.pitch * Math.PI) / 180.0;
+  const rollRad = (lp.roll * Math.PI) / 180.0;
+  const yawRad = (lp.yaw * Math.PI) / 180.0;
+
+  // Yaw about +Y by -yawRad (+yaw aims starboard / +X)
+  const qYaw: [number, number, number, number] = [0, Math.sin(-yawRad / 2), 0, Math.cos(-yawRad / 2)];
+  // Pitch about local +X by +pitchRad (+pitch lifts nose -Z toward +Y)
+  const qPitch: [number, number, number, number] = [Math.sin(pitchRad / 2), 0, 0, Math.cos(pitchRad / 2)];
+  // Bank/roll about local forward -Z by +rollRad (i.e. local +Z by -rollRad; +roll banks right wing down)
+  const qRoll: [number, number, number, number] = [0, 0, Math.sin(-rollRad / 2), Math.cos(-rollRad / 2)];
+
+  const rawQ = mulQuat(mulQuat(qYaw, qPitch), qRoll);
+  const qLen = Math.hypot(rawQ[0], rawQ[1], rawQ[2], rawQ[3]) || 1;
+  const quaternion: [number, number, number, number] = [
+    rawQ[0] / qLen,
+    rawQ[1] / qLen,
+    rawQ[2] / qLen,
+    rawQ[3] / qLen,
+  ];
+
+  const vInit = lp.velocity;
+  const velocity: [number, number, number] = [
+    Math.sin(yawRad) * Math.cos(pitchRad) * vInit,
+    Math.sin(pitchRad) * vInit,
+    -Math.cos(yawRad) * Math.cos(pitchRad) * vInit,
+  ];
+
+  return {
+    position: [0, lp.height, 0],
+    velocity,
+    quaternion,
+  };
 }
 
 // Global state container for cross-component subscription
@@ -90,6 +151,7 @@ let storeState: AirplaneStoreState = {
   },
   trajectory: [],
   customCreases: [],
+  customFoldSteps: [],
   activeStepIndex: DEFAULT_PRESET.foldSteps.length - 1,
 };
 
@@ -118,15 +180,45 @@ export function useAirplaneStore() {
     return getPresetById(state.presetId);
   }, [state.presetId]);
 
-  // Generate folded geometry from active preset and params
+  // Generate folded geometry from active preset, flat-sheet blend, and custom 2D fold steps
   const geometry: FoldedAirplaneGeometry = useMemo(() => {
-    return activePreset.generateGeometry(state.paper, state.params, state.foldProgress);
-  }, [activePreset, state.paper, state.params, state.foldProgress]);
+    const presetGeom = activePreset.generateGeometry(state.paper, state.params, state.foldProgress);
+    const blendedGeom = blendFromFlatSheet(presetGeom, state.paper, state.foldProgress);
+    return applyCustomFoldSteps(blendedGeom, state.paper, state.customFoldSteps, state.foldProgress);
+  }, [activePreset, state.paper, state.params, state.foldProgress, state.customFoldSteps]);
 
   // Mass, CG, NP calculations
   const massProps: MassProperties = useMemo(() => {
     return calculateMassAndAerodynamics(state.paper, geometry.facets);
   }, [state.paper, geometry.facets]);
+
+  // Action: Reset Flight
+  const resetFlight = useCallback(() => {
+    const lp = storeState.launchParams;
+    const { position: startPos, velocity, quaternion } = computeLaunchTransform(lp);
+
+    storeState.aircraftState = {
+      position: startPos,
+      velocity,
+      quaternion,
+      angularVelocity: [0, 0, 0],
+      mass: massProps.mass,
+      centerOfMass: massProps.centerOfMass,
+      neutralPoint: massProps.neutralPoint,
+      staticMargin: massProps.staticMargin,
+      isAirborne: false,
+      isLanded: false,
+      flightTime: 0,
+      distanceFlown: 0,
+      maxAltitude: lp.height,
+      maxSpeed: lp.velocity,
+      lastLiftToDrag: 0,
+      currentGForce: 1.0,
+    };
+
+    storeState.trajectory = [{ position: startPos, speed: lp.velocity }];
+    emitChange();
+  }, [massProps]);
 
   // Action: Set Mode
   const setMode = useCallback((mode: AppMode) => {
@@ -134,9 +226,10 @@ export function useAirplaneStore() {
     if (mode === 'flight' && !storeState.aircraftState.isAirborne) {
       // Setup ready position
       resetFlight();
+      return;
     }
     emitChange();
-  }, []);
+  }, [resetFlight]);
 
   // Action: Select Preset
   const setPreset = useCallback((presetId: string) => {
@@ -169,11 +262,16 @@ export function useAirplaneStore() {
     emitChange();
   }, []);
 
-  // Action: Scrub Fold Progress
+  // Action: Scrub Fold Progress (keeps activeStepIndex synced)
   const setFoldProgress = useCallback((progress: number) => {
-    storeState.foldProgress = Math.max(0, Math.min(1, progress));
+    const clamped = Math.max(0, Math.min(1, progress));
+    const steps = activePreset.foldSteps;
+    storeState.foldProgress = clamped;
+    storeState.activeStepIndex = clamped <= 0
+      ? 0
+      : Math.min(steps.length - 1, Math.floor(clamped * steps.length));
     emitChange();
-  }, []);
+  }, [activePreset]);
 
   // Action: Step through fold steps
   const setActiveStepIndex = useCallback((index: number) => {
@@ -205,51 +303,6 @@ export function useAirplaneStore() {
     emitChange();
   }, []);
 
-  // Action: Reset Flight
-  const resetFlight = useCallback(() => {
-    const lp = storeState.launchParams;
-    const pitchRad = (lp.pitch * Math.PI) / 180.0;
-    const rollRad = (lp.roll * Math.PI) / 180.0;
-    const yawRad = (lp.yaw * Math.PI) / 180.0;
-
-    // Convert Euler launch angles to quaternion
-    // Note: Aircraft forward is -Z in Three.js
-    const qx = Math.sin(pitchRad / 2) * Math.cos(yawRad / 2) * Math.cos(rollRad / 2) - Math.cos(pitchRad / 2) * Math.sin(yawRad / 2) * Math.sin(rollRad / 2);
-    const qy = Math.cos(pitchRad / 2) * Math.sin(yawRad / 2) * Math.cos(rollRad / 2) + Math.sin(pitchRad / 2) * Math.cos(yawRad / 2) * Math.sin(rollRad / 2);
-    const qz = Math.cos(pitchRad / 2) * Math.cos(yawRad / 2) * Math.sin(rollRad / 2) - Math.sin(pitchRad / 2) * Math.sin(yawRad / 2) * Math.cos(rollRad / 2);
-    const qw = Math.cos(pitchRad / 2) * Math.cos(yawRad / 2) * Math.cos(rollRad / 2) + Math.sin(pitchRad / 2) * Math.sin(yawRad / 2) * Math.sin(rollRad / 2);
-
-    // Initial velocity along the aimed direction (pointing predominantly forward -Z and pitched)
-    const vInit = lp.velocity;
-    const vx = Math.sin(yawRad) * Math.cos(pitchRad) * vInit;
-    const vy = Math.sin(pitchRad) * vInit;
-    const vz = -Math.cos(yawRad) * Math.cos(pitchRad) * vInit;
-
-    const startPos: [number, number, number] = [0, lp.height, 0];
-
-    storeState.aircraftState = {
-      position: startPos,
-      velocity: [vx, vy, vz],
-      quaternion: [qx, qy, qz, qw],
-      angularVelocity: [0, 0, 0],
-      mass: massProps.mass,
-      centerOfMass: massProps.centerOfMass,
-      neutralPoint: massProps.neutralPoint,
-      staticMargin: massProps.staticMargin,
-      isAirborne: false,
-      isLanded: false,
-      flightTime: 0,
-      distanceFlown: 0,
-      maxAltitude: lp.height,
-      maxSpeed: vInit,
-      lastLiftToDrag: 0,
-      currentGForce: 1.0,
-    };
-
-    storeState.trajectory = [{ position: startPos, speed: vInit }];
-    emitChange();
-  }, [massProps]);
-
   // Action: Launch Airplane!
   const launchAirplane = useCallback(() => {
     resetFlight();
@@ -271,14 +324,39 @@ export function useAirplaneStore() {
     emitChange();
   }, []);
 
-  // Action: Add Custom Crease Line
+  // Action: Add Custom Crease Line (wraps as a default valley fold step)
   const addCustomCrease = useCallback((crease: CreaseLine) => {
-    storeState.customCreases = [...storeState.customCreases, crease];
+    const midX = (crease.x1 + crease.x2) * 0.5;
+    const step: FoldStep = {
+      id: crease.id,
+      name: `Custom Fold ${storeState.customFoldSteps.length + 1}`,
+      crease,
+      angle: 60,
+      isValley: true,
+      movingSide: midX < 0.5 ? 'left' : 'right',
+    };
+    storeState.customFoldSteps = [...storeState.customFoldSteps, step];
+    storeState.customCreases = storeState.customFoldSteps.map((s) => s.crease);
+    emitChange();
+  }, []);
+
+  // Action: Add Custom Fold Step
+  const addCustomFoldStep = useCallback((step: FoldStep) => {
+    storeState.customFoldSteps = [...storeState.customFoldSteps, step];
+    storeState.customCreases = storeState.customFoldSteps.map((s) => s.crease);
+    emitChange();
+  }, []);
+
+  // Action: Remove Custom Fold Step
+  const removeCustomFoldStep = useCallback((id: string) => {
+    storeState.customFoldSteps = storeState.customFoldSteps.filter((s) => s.id !== id);
+    storeState.customCreases = storeState.customFoldSteps.map((s) => s.crease);
     emitChange();
   }, []);
 
   // Action: Clear Custom Creases
   const clearCustomCreases = useCallback(() => {
+    storeState.customFoldSteps = [];
     storeState.customCreases = [];
     emitChange();
   }, []);
@@ -302,6 +380,8 @@ export function useAirplaneStore() {
     launchAirplane,
     updateDynamics,
     addCustomCrease,
+    addCustomFoldStep,
+    removeCustomFoldStep,
     clearCustomCreases,
   };
 }

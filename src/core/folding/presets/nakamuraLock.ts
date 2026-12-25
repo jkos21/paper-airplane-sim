@@ -110,10 +110,6 @@ export const nakamuraLockPreset: PlanePreset = {
     const wingRootTailL: [number, number, number] = [-0.005 * p, keelDrop * 0.2, tailZ];
     const wingRootTailR: [number, number, number] = [0.005 * p, keelDrop * 0.2, tailZ];
 
-    // Wing tips (swept delta-taper)
-    const wingTipL: [number, number, number] = [-span, wingY, tailZ - L * 0.04 * p];
-    const wingTipR: [number, number, number] = [span, wingY, tailZ - L * 0.04 * p];
-
     // Elevons
     const elevonChord = L * 0.14 * p;
     const elevonHingeZ = tailZ - elevonChord;

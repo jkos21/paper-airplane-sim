@@ -97,9 +97,9 @@ export const concordeJetPreset: PlanePreset = {
     const keelNose: [number, number, number] = [0, keelDrop, noseZ + 0.03 * p];
     const keelTail: [number, number, number] = [0, keelDrop, tailZ];
 
-    // Double sweep crank break
-    const crankZ = noseZ + L * 0.45 * p;
-    const crankSpan = span * 0.45;
+    // Double sweep ogival crank break (cleanly convex planform for all foldProgress)
+    const crankZ = noseZ + L * 0.36 * p;
+    const crankSpan = span * 0.52;
     const crankY = keelDrop + Math.tan(dihedralRad) * crankSpan;
 
     const crankL: [number, number, number] = [-crankSpan, crankY, crankZ];
@@ -111,10 +111,6 @@ export const concordeJetPreset: PlanePreset = {
 
     const wingRootTailL: [number, number, number] = [-0.005 * p, keelDrop * 0.2, tailZ];
     const wingRootTailR: [number, number, number] = [0.005 * p, keelDrop * 0.2, tailZ];
-
-    // Wing tips (trailing edge)
-    const wingTipL: [number, number, number] = [-span, wingY, tailZ - L * 0.05 * p];
-    const wingTipR: [number, number, number] = [span, wingY, tailZ - L * 0.05 * p];
 
     // Elevons
     const elevonChord = L * 0.14 * p;
@@ -207,11 +203,11 @@ export const concordeJetPreset: PlanePreset = {
     addFacet(wingRootL, hingeTipL, hingeMidL, 'wing-left', 2, 'cj-w-l3');
     addFacet(wingRootL, hingeMidL, wingRootTailL, 'wing-left', 2, 'cj-w-l4');
 
-    // Double Swept Starboard Wing
+    // Double Swept Starboard Wing (mirrored winding => ny > 0)
     addFacet(noseTip, wingRootR, crankR, 'wing-right', 2, 'cj-w-r1');
-    addFacet(wingRootR, crankR, hingeTipR, 'wing-right', 2, 'cj-w-r2');
-    addFacet(wingRootR, hingeTipR, hingeMidR, 'wing-right', 2, 'cj-w-r3');
-    addFacet(wingRootR, hingeMidR, wingRootTailR, 'wing-right', 2, 'cj-w-r4');
+    addFacet(wingRootR, hingeTipR, crankR, 'wing-right', 2, 'cj-w-r2');
+    addFacet(wingRootR, hingeMidR, hingeTipR, 'wing-right', 2, 'cj-w-r3');
+    addFacet(wingRootR, wingRootTailR, hingeMidR, 'wing-right', 2, 'cj-w-r4');
 
     // Elevons
     addFacet(hingeMidL, hingeTipL, elevonTipOuterL, 'elevon-left', 2, 'cj-el-l1');

@@ -1,6 +1,8 @@
 import { PaperSpec } from './paperTypes';
 import { Facet3D } from '../folding/foldTypes';
 
+export const STABILITY_MARGIN_THRESHOLD = 0.004; // 4 mm neutral deadband
+
 export interface MassProperties {
   mass: number;                          // Total mass in kg
   centerOfMass: [number, number, number];// [x, y, z] in meters
@@ -38,7 +40,33 @@ export function calculateMassAndAerodynamics(
 ): MassProperties {
   // Surface density sigma = GSM / 1000 [kg / m^2]
   const sigma = paper.gsm / 1000.0;
+  const sheetMass = Math.max(0, sigma * paper.width * paper.height);
 
+  // First pass: calculate full geometry bounds so Neutral Point offset is order-independent
+  let minX = Infinity, maxX = -Infinity;
+  let minZ = Infinity, maxZ = -Infinity;
+  let rawWeightSum = 0;
+
+  for (const facet of facets) {
+    rawWeightSum += facet.area * Math.max(1, facet.layerCount);
+    for (const v of facet.vertices) {
+      if (v[0] < minX) minX = v[0];
+      if (v[0] > maxX) maxX = v[0];
+      if (v[2] < minZ) minZ = v[2];
+      if (v[2] > maxZ) maxZ = v[2];
+    }
+  }
+
+  const chordSpan = Math.max(
+    0.05,
+    Number.isFinite(maxZ - minZ) ? maxZ - minZ : paper.height
+  );
+  const wingspan = Math.max(
+    0.05,
+    Number.isFinite(maxX - minX) ? maxX - minX : paper.width
+  );
+
+  // Conserve total uncut sheet mass (m = sigma * W * H) while preserving layer-weighted CG shifts
   let totalMass = 0;
   let cxSum = 0;
   let cySum = 0;
@@ -51,24 +79,15 @@ export function calculateMassAndAerodynamics(
   let npZSum = 0;
   let totalWingArea = 0;
 
-  let minX = Infinity, maxX = -Infinity;
-  let minZ = Infinity, maxZ = -Infinity;
-
-  // First pass: Calculate Mass, CG, and Bounds
+  // Second pass: Calculate conserved Mass, CG, and order-independent Neutral Point
   for (const facet of facets) {
-    const facetMass = sigma * facet.area * Math.max(1, facet.layerCount);
+    const rawWeight = facet.area * Math.max(1, facet.layerCount);
+    const facetMass = rawWeightSum > 0 ? sheetMass * (rawWeight / rawWeightSum) : 0;
     totalMass += facetMass;
 
     cxSum += facetMass * facet.centroid[0];
     cySum += facetMass * facet.centroid[1];
     czSum += facetMass * facet.centroid[2];
-
-    for (const v of facet.vertices) {
-      if (v[0] < minX) minX = v[0];
-      if (v[0] > maxX) maxX = v[0];
-      if (v[2] < minZ) minZ = v[2];
-      if (v[2] > maxZ) maxZ = v[2];
-    }
 
     // Weight lifting facets by horizontal projection (|ny|)
     // The aerodynamic center of a triangular facet at low Re is near 25% of the local chord
@@ -78,7 +97,7 @@ export function calculateMassAndAerodynamics(
     totalWingArea += facet.area;
 
     // Aerodynamic center of flat plate facet is slightly forward of centroid (~25% to 35% local chord)
-    const facetQuarterZ = facet.centroid[2] - 0.1 * Math.abs(maxZ - minZ);
+    const facetQuarterZ = facet.centroid[2] - 0.1 * chordSpan;
     npWeightSum += weight;
     npXSum += weight * facet.centroid[0];
     npYSum += weight * facet.centroid[1];
@@ -87,14 +106,12 @@ export function calculateMassAndAerodynamics(
 
   // Fallback defaults if no facets
   if (totalMass <= 0) {
-    totalMass = (paper.width * paper.height * sigma);
+    totalMass = sheetMass;
   }
 
-  const rCG: [number, number, number] = [
-    cxSum / totalMass,
-    cySum / totalMass,
-    czSum / totalMass,
-  ];
+  const rCG: [number, number, number] = totalMass > 0
+    ? [cxSum / totalMass, cySum / totalMass, czSum / totalMass]
+    : [0, 0, 0];
 
   const rNP: [number, number, number] = npWeightSum > 0 ? [
     npXSum / npWeightSum,
@@ -105,25 +122,25 @@ export function calculateMassAndAerodynamics(
   // Static margin: along longitudinal axis from nose (minZ) to tail (maxZ).
   // Glider is stable if CG is forward of NP (i.e., rCG.z < rNP.z)
   const deltaZ = rNP[2] - rCG[2];
-  const chordLength = Math.max(0.05, maxZ - minZ);
-  const wingspan = Math.max(0.05, maxX - minX);
+  const chordLength = chordSpan;
 
   let stabilityClass: 'Stable' | 'Neutral' | 'Unstable' = 'Stable';
-  if (deltaZ > 0.004) {
+  if (deltaZ > STABILITY_MARGIN_THRESHOLD) {
     stabilityClass = 'Stable';
-  } else if (deltaZ >= -0.004) {
+  } else if (deltaZ >= -STABILITY_MARGIN_THRESHOLD) {
     stabilityClass = 'Neutral';
   } else {
     stabilityClass = 'Unstable';
   }
 
-  // Second pass: Calculate 3D Inertia Tensor about CG
+  // Third pass: Calculate 3D Inertia Tensor about CG
   // I_CG = sum m_k * ( ||c_k - r_CG||^2 * I_3 - (c_k - r_CG) (x) (c_k - r_CG) + I_local )
   let Ixx = 0, Iyy = 0, Izz = 0;
   let Ixy = 0, Ixz = 0, Iyz = 0;
 
   for (const facet of facets) {
-    const facetMass = sigma * facet.area * Math.max(1, facet.layerCount);
+    const rawWeight = facet.area * Math.max(1, facet.layerCount);
+    const facetMass = rawWeightSum > 0 ? sheetMass * (rawWeight / rawWeightSum) : 0;
     const rx = facet.centroid[0] - rCG[0];
     const ry = facet.centroid[1] - rCG[1];
     const rz = facet.centroid[2] - rCG[2];

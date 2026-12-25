@@ -4,6 +4,7 @@ import { basicGliderPreset } from './basicGlider';
 import { nakamuraLockPreset } from './nakamuraLock';
 import { suzannePreset } from './suzanne';
 import { concordeJetPreset } from './concordeJet';
+import { flatSheetPreset } from './flatSheet';
 
 export const ALL_PRESETS: Record<string, PlanePreset> = {
   classicDart: classicDartPreset,
@@ -11,6 +12,7 @@ export const ALL_PRESETS: Record<string, PlanePreset> = {
   nakamuraLock: nakamuraLockPreset,
   suzanne: suzannePreset,
   concordeJet: concordeJetPreset,
+  flatSheet: flatSheetPreset,
 };
 
 export const DEFAULT_PRESET = classicDartPreset;

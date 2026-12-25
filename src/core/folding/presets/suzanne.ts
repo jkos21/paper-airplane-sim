@@ -74,8 +74,8 @@ export const suzannePreset: PlanePreset = {
     const tailZ = L * 0.5;
     const halfW = W * 0.5;
 
-    // Wide high-aspect ratio wingspan
-    const span = halfW * (0.65 + params.wingFoldPosition * 0.45) * (0.25 + 0.75 * p);
+    // Wide high-aspect ratio wingspan (clamped so folded span never exceeds sheet width)
+    const span = Math.min(halfW * 0.96, halfW * (0.65 + params.wingFoldPosition * 0.45)) * (0.25 + 0.75 * p);
     const keelDrop = -0.015 * p;
 
     const dihedralRad = (params.wingDihedral * Math.PI) / 180.0 * p;

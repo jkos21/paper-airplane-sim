@@ -57,7 +57,7 @@ export function createGymFloorTexture(): THREE.CanvasTexture {
   const startY = 320;
   const stepY = (1880 - startY) / 7;
 
-  ctx.font = 'bold 36px "JetBrains Mono", monospace';
+  ctx.font = 'bold 36px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -82,9 +82,9 @@ export function createGymFloorTexture(): THREE.CanvasTexture {
 
     if (m === 0) {
       ctx.fillStyle = '#22C55E';
-      ctx.font = 'bold 40px "JetBrains Mono", monospace';
+      ctx.font = 'bold 40px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
       ctx.fillText('◀ LAUNCH LINE ▶', 1024, y - 28);
-      ctx.font = 'bold 36px "JetBrains Mono", monospace';
+      ctx.font = 'bold 36px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
     }
   }
 

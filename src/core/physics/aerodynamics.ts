@@ -2,7 +2,7 @@ import { Facet3D } from '../folding/foldTypes';
 
 export interface AerodynamicForcesResult {
   totalForce: [number, number, number];   // [Fx, Fy, Fz] in world coordinates (Newtons)
-  totalTorque: [number, number, number];  // [Tx, Ty, Tz] about CG in world coordinates (N * m)
+  totalTorque: [number, number, number];  // [Tx, Ty, Tz] about CG in aircraft body coordinates (N * m)
   totalLift: number;                      // Newtons
   totalDrag: number;                      // Newtons
   liftToDrag: number;                     // L / D ratio
@@ -105,10 +105,11 @@ export function computeDiscreteFacetAerodynamics(
     const cnStalled = 2.0 * Math.sign(alpha) * Math.pow(Math.sin(alpha), 2);
     const CN = (cnAttached * fAttached + cnStalled * (1.0 - fAttached)) * groundEffectBoost;
 
-    // Tangential skin friction & profile drag
+    // Tangential skin friction, profile drag & finite-span vortex drag
+    // (Flat-plate pressure drag -CN * sin(alpha) is already included in the normal force vector fn)
     const CD0 = (0.018 + 0.003 * Math.min(6, facet.layerCount)) * groundEffectDragReduction;
-    const CD_induced = Math.abs(CN * Math.sin(alpha));
-    const CD = CD0 + CD_induced;
+    const CD_vortex = 0.12 * CN * CN;
+    const CD = CD0 + CD_vortex;
 
     // Dynamic pressure: q = 0.5 * rho * v^2
     const qAero = 0.5 * AIR_DENSITY * vRelMag * vRelMag * facet.area;
@@ -118,7 +119,7 @@ export function computeDiscreteFacetAerodynamics(
     const fnY = CN * qAero * ny;
     const fnZ = CN * qAero * nz;
 
-    // Drag force vector opposes relative airflow (-uV)
+    // Parasitic + vortex drag force vector opposes relative airflow (-uV)
     const fdX = -CD * qAero * uVx;
     const fdY = -CD * qAero * uVy;
     const fdZ = -CD * qAero * uVz;
@@ -128,9 +129,11 @@ export function computeDiscreteFacetAerodynamics(
     const fBodyY = fnY + fdY;
     const fBodyZ = fnZ + fdZ;
 
-    // Lift component (vertical projection in world coordinates or perpendicular to flow)
-    const facetLift = Math.max(0, fnY);
-    const facetDrag = Math.hypot(fdX, fdY, fdZ);
+    // True flow-relative drag and perpendicular lift components
+    const flowProj = fBodyX * uVx + fBodyY * uVy + fBodyZ * uVz;
+    const facetDrag = Math.max(0, -flowProj);
+    const fLiftY = fBodyY - flowProj * uVy;
+    const facetLift = Math.max(0, fLiftY);
     totalLiftSum += facetLift;
     totalDragSum += facetDrag;
 
@@ -139,13 +142,9 @@ export function computeDiscreteFacetAerodynamics(
     const tauBodyY = rz * fBodyX - rx * fBodyZ;
     const tauBodyZ = rx * fBodyY - ry * fBodyX;
 
-    // Transform forces and torques to world frame
+    // Transform forces to world frame; keep torques in body frame for Euler's equations
     const fWorld = transformVectorByQuaternion(
       [fBodyX, fBodyY, fBodyZ],
-      quat
-    );
-    const tauWorld = transformVectorByQuaternion(
-      [tauBodyX, tauBodyY, tauBodyZ],
       quat
     );
 
@@ -153,26 +152,17 @@ export function computeDiscreteFacetAerodynamics(
     totalFy += fWorld[1];
     totalFz += fWorld[2];
 
-    totalTx += tauWorld[0];
-    totalTy += tauWorld[1];
-    totalTz += tauWorld[2];
+    totalTx += tauBodyX;
+    totalTy += tauBodyY;
+    totalTz += tauBodyZ;
   }
 
-  // Viscous / rotational aerodynamic angular damping: tau_damp = -k_damp * omega
+  // Viscous / rotational aerodynamic angular damping in body frame: tau_damp = -k_damp * omega
   // High aspect ratio paper planes experience roll, pitch, and yaw damping
   const dampFactor = 0.00015 * speed;
-  const dampWorld = transformVectorByQuaternion(
-    [
-      -angVel[0] * dampFactor,
-      -angVel[1] * dampFactor * 1.5,
-      -angVel[2] * dampFactor,
-    ],
-    quat
-  );
-
-  totalTx += dampWorld[0];
-  totalTy += dampWorld[1];
-  totalTz += dampWorld[2];
+  totalTx += -angVel[0] * dampFactor;
+  totalTy += -angVel[1] * dampFactor * 1.5;
+  totalTz += -angVel[2] * dampFactor;
 
   const lOverD = totalDragSum > 1e-6 ? totalLiftSum / totalDragSum : 0;
 

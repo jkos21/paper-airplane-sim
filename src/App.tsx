@@ -9,11 +9,11 @@ import { LaunchControls } from './components/ui/LaunchControls';
 import { TelemetryHUD } from './components/ui/TelemetryHUD';
 
 export const App: React.FC = () => {
-  const { mode } = useAirplaneStore();
+  const { mode, customFoldSteps } = useAirplaneStore();
   const [creaseEditorOpen, setCreaseEditorOpen] = useState(false);
 
   return (
-    <div style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden' }}>
+    <div style={{ position: 'relative', width: '100vw', height: '100dvh', overflow: 'hidden' }}>
       {/* 1. 3D WebGL Three.js Canvas Scene */}
       <FlightScene />
 
@@ -23,18 +23,12 @@ export const App: React.FC = () => {
       {/* 3. Studio Mode Panels */}
       {mode === 'studio' && (
         <>
-          <EditorPanel />
+          <EditorPanel onOpenCreaseEditor={() => setCreaseEditorOpen(true)} />
 
-          {/* Floating Button for 2D Crease Line Canvas Editor */}
-          <div
-            style={{
-              position: 'absolute',
-              top: '82px',
-              right: '14px',
-              zIndex: 40,
-            }}
-          >
+          {/* Floating Desktop Button for 2D Crease Line Canvas Editor */}
+          <div className="crease-floating-trigger">
             <button
+              type="button"
               className="action-btn"
               onClick={() => setCreaseEditorOpen(true)}
               style={{
@@ -47,8 +41,11 @@ export const App: React.FC = () => {
                 boxShadow: '0 4px 15px rgba(0,0,0,0.4)',
               }}
             >
-              <Scissors size={15} />
-              <span>2D Crease Editor</span>
+              <Scissors size={15} aria-hidden="true" />
+              <span>
+                2D Crease Editor
+                {customFoldSteps.length > 0 ? ` (${customFoldSteps.length})` : ''}
+              </span>
             </button>
           </div>
 
@@ -65,7 +62,7 @@ export const App: React.FC = () => {
         </>
       )}
 
-      {/* 5. 2D Interactive Crease Line Drawing Modal */}
+      {/* 5. 2D Interactive Crease Line Drawing Modal (<dialog>) */}
       <CreaseEditor2D
         isOpen={creaseEditorOpen}
         onClose={() => setCreaseEditorOpen(false)}
