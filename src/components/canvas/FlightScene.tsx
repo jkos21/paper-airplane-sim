@@ -34,7 +34,13 @@ function disposeObjectTree(root: THREE.Object3D) {
   });
 }
 
-export const FlightScene: React.FC = () => {
+interface FlightSceneProps {
+  bottomObstructionRatio?: number;
+}
+
+export const FlightScene: React.FC<FlightSceneProps> = ({
+  bottomObstructionRatio = 0,
+}) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const {
@@ -67,6 +73,9 @@ export const FlightScene: React.FC = () => {
   const visualTogglesRef = useRef(visualToggles);
   visualTogglesRef.current = visualToggles;
 
+  const bottomObstructionRef = useRef(bottomObstructionRatio);
+  bottomObstructionRef.current = bottomObstructionRatio;
+
   const orbitRef = useRef({
     yaw: 0.8,
     pitch: 0.35,
@@ -91,6 +100,7 @@ export const FlightScene: React.FC = () => {
 
     const initW = Math.max(1, container.clientWidth);
     const initH = Math.max(1, container.clientHeight);
+    orbitRef.current.distance = initW < initH ? 0.58 : 0.45;
     const camera = new THREE.PerspectiveCamera(55, initW / initH, 0.01, 120);
     camera.position.set(0, 0.4, 0.6);
 
@@ -252,12 +262,33 @@ export const FlightScene: React.FC = () => {
     let lastTime = performance.now();
     let animFrameId: number;
     let hasTriggeredLandingConfetti = false;
+    let currentViewOffsetPx = 0;
+    let appliedViewOffsetPx = 0;
+    let appliedW = initW;
+    let appliedH = initH;
 
     const animate = (currentTime: number) => {
       animFrameId = requestAnimationFrame(animate);
 
       const dt = Math.min(0.05, Math.max(0.001, (currentTime - lastTime) / 1000.0));
       lastTime = currentTime;
+
+      const curW = Math.max(1, container.clientWidth);
+      const curH = Math.max(1, container.clientHeight);
+      const targetOffsetPx = Math.max(0, bottomObstructionRef.current) * curH;
+      const offsetAlpha = 1 - Math.exp(-10.0 * dt);
+      currentViewOffsetPx += (targetOffsetPx - currentViewOffsetPx) * offsetAlpha;
+      const roundedOffset = currentViewOffsetPx < 0.5 ? 0 : Math.round(currentViewOffsetPx);
+      if (roundedOffset !== appliedViewOffsetPx || curW !== appliedW || curH !== appliedH) {
+        appliedViewOffsetPx = roundedOffset;
+        appliedW = curW;
+        appliedH = curH;
+        if (roundedOffset > 0) {
+          camera.setViewOffset(curW, curH, 0, roundedOffset, curW, curH);
+        } else {
+          camera.clearViewOffset();
+        }
+      }
 
       const isStudio = modeRef.current === 'studio';
       pedestalGroup.visible = isStudio;
