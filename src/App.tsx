@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Scissors } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Scissors, Send, Sliders, X } from 'lucide-react';
 import { useAirplaneStore } from './state/useAirplaneStore';
 import { FlightScene } from './components/canvas/FlightScene';
 import { NavigationHeader } from './components/ui/NavigationHeader';
@@ -8,49 +8,109 @@ import { CreaseEditor2D } from './components/ui/CreaseEditor2D';
 import { LaunchControls } from './components/ui/LaunchControls';
 import { TelemetryHUD } from './components/ui/TelemetryHUD';
 
+function getInitialCompactViewport(): boolean {
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(max-width: 820px)').matches;
+  }
+  return false;
+}
+
 export const App: React.FC = () => {
-  const { mode, customFoldSteps } = useAirplaneStore();
+  const { mode, customFoldSteps, aircraftState, launchAirplane } = useAirplaneStore();
   const [creaseEditorOpen, setCreaseEditorOpen] = useState(false);
+  const [isCompactViewport, setIsCompactViewport] = useState<boolean>(getInitialCompactViewport);
+  const [studioPanelOpen, setStudioPanelOpen] = useState<boolean>(() => !getInitialCompactViewport());
+  const [aimOpen, setAimOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 820px)');
+    const handleChange = (e: MediaQueryListEvent) => {
+      setIsCompactViewport(e.matches);
+    };
+    setIsCompactViewport(mq.matches);
+    mq.addEventListener('change', handleChange);
+    return () => {
+      mq.removeEventListener('change', handleChange);
+    };
+  }, []);
+
+  // Reset transient sheets when switching modes
+  useEffect(() => {
+    setAimOpen(false);
+  }, [mode]);
+
+  const bottomObstructionRatio = !isCompactViewport
+    ? 0
+    : mode === 'studio' && studioPanelOpen
+    ? 0.15
+    : mode === 'flight' && aimOpen && !aircraftState.isAirborne
+    ? 0.24
+    : 0;
 
   return (
-    <div style={{ position: 'relative', width: '100vw', height: '100dvh', overflow: 'hidden' }}>
+    <div className="app-shell">
       {/* 1. 3D WebGL Three.js Canvas Scene */}
-      <FlightScene />
+      <FlightScene bottomObstructionRatio={bottomObstructionRatio} />
 
-      {/* 2. Top Header Navigation */}
+      {/* 2. Compact Single-Row Top Navigation Bar */}
       <NavigationHeader />
 
-      {/* 3. Studio Mode Panels */}
+      {/* 3. Studio Mode Overlays */}
       {mode === 'studio' && (
         <>
-          <EditorPanel onOpenCreaseEditor={() => setCreaseEditorOpen(true)} />
+          <EditorPanel
+            isOpen={studioPanelOpen}
+            onClose={() => setStudioPanelOpen(false)}
+            onOpenCreaseEditor={() => setCreaseEditorOpen(true)}
+          />
 
-          {/* Floating Desktop Button for 2D Crease Line Canvas Editor */}
-          <div className="crease-floating-trigger">
+          {/* Centered Single-Row Studio Bottom Dock Pill */}
+          <div
+            className="glass-panel bottom-dock-pill studio-dock-pill"
+            role="toolbar"
+            aria-label="Fold studio actions"
+          >
             <button
               type="button"
-              className="action-btn"
-              onClick={() => setCreaseEditorOpen(true)}
-              style={{
-                background: 'rgba(15, 23, 42, 0.85)',
-                backdropFilter: 'blur(16px)',
-                padding: '10px 14px',
-                fontSize: '12.5px',
-                borderColor: 'rgba(56, 189, 248, 0.4)',
-                color: '#38bdf8',
-                boxShadow: '0 4px 15px rgba(0,0,0,0.4)',
-              }}
+              className={`action-btn pill-btn ${studioPanelOpen ? 'active' : ''}`}
+              aria-expanded={studioPanelOpen}
+              onClick={() => setStudioPanelOpen((v) => !v)}
             >
-              <Scissors size={15} aria-hidden="true" />
+              {studioPanelOpen ? (
+                <X size={14} aria-hidden="true" />
+              ) : (
+                <Sliders size={14} aria-hidden="true" />
+              )}
+              <span>{studioPanelOpen ? 'Done' : 'Design'}</span>
+            </button>
+
+            <button
+              type="button"
+              className="action-btn pill-btn crease-dock-btn"
+              onClick={() => setCreaseEditorOpen(true)}
+              aria-label="Open 2D Crease Pattern Editor"
+            >
+              <Scissors size={14} aria-hidden="true" />
               <span>
-                2D Crease Editor
-                {customFoldSteps.length > 0 ? ` (${customFoldSteps.length})` : ''}
+                Creases{customFoldSteps.length > 0 ? ` (${customFoldSteps.length})` : ''}
               </span>
             </button>
-          </div>
 
-          {/* Bottom Launch Button Dock for quick test-launch */}
-          <LaunchControls />
+            <button
+              type="button"
+              className="launch-btn pill-launch-btn"
+              onClick={() => {
+                if (isCompactViewport) {
+                  setStudioPanelOpen(false);
+                }
+                launchAirplane();
+              }}
+            >
+              <Send size={15} aria-hidden="true" />
+              <span>Test Fly</span>
+            </button>
+          </div>
         </>
       )}
 
@@ -58,7 +118,7 @@ export const App: React.FC = () => {
       {mode === 'flight' && (
         <>
           <TelemetryHUD />
-          <LaunchControls />
+          <LaunchControls aimOpen={aimOpen} onAimOpenChange={setAimOpen} />
         </>
       )}
 
