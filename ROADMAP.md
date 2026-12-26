@@ -1,6 +1,6 @@
 # Paper Airplane Simulator & Fold Studio — Agent Roadmap
 
-> **Visibility Track:** Currently `PRIVATE` → Promote to **`PUBLIC`** after Phase 0 & Phase 1 verification.
+> **Visibility Track:** **`PUBLIC`** (strict read-only posture).
 > **Target Domain:** `https://airplanes.kosterman.com` (static CDN hosting).
 > **Architecture Spec:** [`solution_architecture.md`](./solution_architecture.md) is the canonical mathematical, geometric, and aerodynamic specification.
 
@@ -29,9 +29,9 @@ This repository implements a browser-based 3D Paper Airplane Fold Studio and 6-D
 
 - [x] **1.1 Responsive / Touch Viewport Check & CSP Compliance**
   - Verify Three.js canvas resize, touch pointer orbit/pinch-zoom and slingshot launch controls on mobile/tablet, native `<dialog>` crease editor, and production bundle compatibility with the Zero-API static CSP header profile (`default-src 'self'`).
-- [ ] **1.2 Keyless OIDC Deployment**
-  - Create `.github/workflows/deploy.yml` running `npm ci && npm run verify`, uploading `dist/` static assets (immutable cache on `assets/**`, `must-revalidate` on `index.html`), and invalidating the CDN cache. *(Workflow added; awaiting hosting secrets & live deploy verification.)*
-- [ ] **1.3 Flip Repository to `PUBLIC`**
+- [x] **1.2 Keyless OIDC Deployment**
+  - Create `.github/workflows/deploy.yml` running `npm ci && npm run verify`, uploading `dist/` static assets (immutable cache on `assets/**`, `must-revalidate` on `index.html`), and invalidating the CDN cache.
+- [x] **1.3 Flip Repository to `PUBLIC`**
   - Once `https://airplanes.kosterman.com` is live and verified:
     - Flip `jkos21/paper-airplane-sim` to `PUBLIC` with repository description, homepage `https://airplanes.kosterman.com`, and topics.
     - Apply strict read-only public lockdown, branch protection (`test-and-syntax`), Secret Scanning, and Push Protection.
