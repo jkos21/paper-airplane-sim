@@ -194,6 +194,17 @@ export const NavigationHeader: React.FC = () => {
                   <span>Reset to Launch Pad</span>
                 </span>
               </button>
+
+              <div className="popover-divider" />
+              <a
+                href="https://kosterman.com/privacy.html"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="popover-toggle-row popover-action-row"
+                style={{ textDecoration: 'none' }}
+              >
+                <span>Privacy Notice ↗</span>
+              </a>
             </div>
           )}
         </div>

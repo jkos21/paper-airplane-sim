@@ -7,6 +7,7 @@ import { EditorPanel } from './components/ui/EditorPanel';
 import { CreaseEditor2D } from './components/ui/CreaseEditor2D';
 import { LaunchControls } from './components/ui/LaunchControls';
 import { TelemetryHUD } from './components/ui/TelemetryHUD';
+import { pingFeature } from './utils/featurePing';
 
 function getInitialCompactViewport(): boolean {
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
@@ -48,6 +49,11 @@ export const App: React.FC = () => {
     ? 0.24
     : 0;
 
+  const openCreaseEditor = () => {
+    setCreaseEditorOpen(true);
+    pingFeature('crease-editor');
+  };
+
   return (
     <div className="app-shell">
       {/* 1. 3D WebGL Three.js Canvas Scene */}
@@ -62,7 +68,7 @@ export const App: React.FC = () => {
           <EditorPanel
             isOpen={studioPanelOpen}
             onClose={() => setStudioPanelOpen(false)}
-            onOpenCreaseEditor={() => setCreaseEditorOpen(true)}
+            onOpenCreaseEditor={openCreaseEditor}
           />
 
           {/* Centered Single-Row Studio Bottom Dock Pill */}
@@ -88,7 +94,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="action-btn pill-btn crease-dock-btn"
-              onClick={() => setCreaseEditorOpen(true)}
+              onClick={openCreaseEditor}
               aria-label="Open 2D Crease Pattern Editor"
             >
               <Scissors size={14} aria-hidden="true" />

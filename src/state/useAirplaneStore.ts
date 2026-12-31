@@ -10,6 +10,7 @@ import {
 import { DEFAULT_PRESET, getPresetById } from '../core/folding/presets';
 import { applyCustomFoldSteps, blendFromFlatSheet } from '../core/folding/customFoldEngine';
 import { calculateMassAndAerodynamics, MassProperties } from '../core/paper/massCalculator';
+import { pingFeature } from '../utils/featurePing';
 
 export type AppMode = 'studio' | 'flight';
 export type CameraMode = 'chase' | 'cockpit' | 'spotter' | 'orbit';
@@ -222,6 +223,7 @@ export function useAirplaneStore() {
 
   // Action: Set Mode
   const setMode = useCallback((mode: AppMode) => {
+    pingFeature(mode === 'flight' ? 'flight-arena' : 'studio');
     storeState.mode = mode;
     if (mode === 'flight' && !storeState.aircraftState.isAirborne) {
       // Setup ready position
@@ -233,6 +235,7 @@ export function useAirplaneStore() {
 
   // Action: Select Preset
   const setPreset = useCallback((presetId: string) => {
+    pingFeature('preset-select');
     const p = getPresetById(presetId);
     storeState.presetId = presetId;
     storeState.params = { ...p.defaultParams };
@@ -305,6 +308,7 @@ export function useAirplaneStore() {
 
   // Action: Launch Airplane!
   const launchAirplane = useCallback(() => {
+    pingFeature('flight-arena');
     resetFlight();
     storeState.aircraftState.isAirborne = true;
     storeState.mode = 'flight';
