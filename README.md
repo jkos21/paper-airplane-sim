@@ -41,7 +41,15 @@ npm run preview
 - [ROADMAP.md](./ROADMAP.md) — Implementation and launch milestones
 - [AGENTS.md](./AGENTS.md) — Repository conventions and module map
 
-## Disclaimer
+## Agentic Development & Disclaimer
+
+This project is built through **human-directed agentic software engineering**:
+
+- **Planner/Executor Orchestration:** Frontier planning models pair with fast execution agents under human product direction, visual review, and repository-level specs ([`solution_architecture.md`](./solution_architecture.md), [`AGENTS.md`](./AGENTS.md), and [`ROADMAP.md`](./ROADMAP.md)).
+- **Spec- & Contract-First Isolation:** Coordinate-frame conventions, mass-conservation invariants, and module ownership across folding geometry, 6-DOF aerodynamics, and Three.js UI components are locked upfront so work can advance safely in isolated Git worktrees without cross-module drift.
+- **Automated Verification & Hygiene Gates:** Every change is gated by `npm run verify` (strict `tsc --noEmit`, Vitest physics and public-hygiene suites, and Vite production build), headless browser inspection, and strict static-CSP/secret-scanning CI checks.
+
+> **Domain Expertise & Verification Note:** I am not an expert in either mathematics or physics, and the geometric folding, inertia-tensor, and 6-DOF aerodynamic formulas and algorithms shown or used in this project have not been independently verified by domain experts. Treat this simulator as an interactive educational exploration rather than an authoritative scientific or engineering reference.
 
 This simulator is provided for educational and informational purposes using simplified low-Reynolds discrete-facet approximations and does not guarantee exact real-world flight trajectories. Provided **without warranty of any kind**.
 
