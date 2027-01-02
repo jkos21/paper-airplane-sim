@@ -51,6 +51,8 @@ This project is built through **human-directed agentic software engineering**:
 
 > **Domain Expertise & Verification Note:** I am not an expert in either mathematics or physics, and the geometric folding, inertia-tensor, and 6-DOF aerodynamic formulas and algorithms shown or used in this project have not been independently verified by domain experts. Treat this simulator as an interactive educational exploration rather than an authoritative scientific or engineering reference.
 
+See [Architecture & Engineering Notes](https://kosterman.com/architecture.html) for the portfolio-wide cloud, security, and agentic engineering blueprint.
+
 This simulator is provided for educational and informational purposes using simplified low-Reynolds discrete-facet approximations and does not guarantee exact real-world flight trajectories. Provided **without warranty of any kind**.
 
 ## License

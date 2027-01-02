@@ -53,19 +53,17 @@ describe('Public-Readiness License, CSP & Repository Hygiene', () => {
       '.github/dependabot.yml',
     ];
 
-    // Build patterns dynamically so this file never stores literal sensitive tokens
+    // Generic structural patterns so this public test never stores real identifiers
     const forbiddenPatterns: Array<{ label: string; regex: RegExp }> = [
-      { label: 'macOS home path', regex: new RegExp('/Us' + 'ers/', 'i') },
-      { label: 'AWS ARN prefix', regex: new RegExp('arn:' + 'aws:', 'i') },
-      { label: 'S3 URI scheme', regex: new RegExp('s3:' + '//', 'i') },
-      { label: 'internal admin repo name', regex: new RegExp(REDACTED_REPO_CHECK, 'i') },
-      { label: 'private infra phrasing', regex: new RegExp('managed ' + 'privately', 'i') },
-      { label: 'parent-directory markdown link', regex: new RegExp('\\(\\.\\./', 'i') },
-      { label: 'personal gmail address', regex: new RegExp(REDACTED_EMAIL_CHECK, 'i') },
-      { label: 'Route 53 hosted zone id', regex: new RegExp(REDACTED_ZONE_CHECK) },
-      { label: 'shared bucket prefix', regex: new RegExp(REDACTED_BUCKET_CHECK, 'i') },
-      { label: 'header policy name prefix', regex: new RegExp(REDACTED_POLICY_CHECK, 'i') },
-      { label: 'parent roadmap filename', regex: new RegExp(REDACTED_DOC_CHECK, 'i') },
+      { label: 'local home path', regex: /\/(?:Users|home)\/[a-z0-9._-]+\//i },
+      { label: 'AWS ARN prefix', regex: /\barn:aws:[a-z0-9-]*:/i },
+      { label: 'S3 URI scheme', regex: /\bs3:\/\//i },
+      { label: 'CloudFront domain', regex: /\.cloudfront\.net\b/i },
+      { label: 'CloudFront distribution id', regex: /\bE[A-Z0-9]{12,13}\b/ },
+      { label: 'Route 53 hosted zone id', regex: /\bZ[A-Z0-9]{13}\b/ },
+      { label: 'personal gmail address', regex: /[a-z0-9._%+-]+@gmail\.com\b/i },
+      { label: 'private infra phrasing', regex: /\bmanaged\s+privately\b/i },
+      { label: 'parent-directory markdown link', regex: /\]\(\.\.\//i },
     ];
 
     for (const relPath of filesToScan) {
@@ -73,7 +71,7 @@ describe('Public-Readiness License, CSP & Repository Hygiene', () => {
       for (const { label, regex } of forbiddenPatterns) {
         // deploy.yml intentionally references the secret-backed bucket URI template
         if (relPath === '.github/workflows/deploy.yml' && label === 'S3 URI scheme') {
-          const matches = content.match(new RegExp('s3:' + '//[^\\s"\'/]+', 'gi')) || [];
+          const matches = content.match(/\bs3:\/\/[^\s"'/]+/gi) || [];
           for (const m of matches) {
             expect(m, 'deploy.yml S3 URI must come exclusively from secret').toBe('s3://${AWS_S3_BUCKET}');
           }
